@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Focus timer</title>
+<meta name="claude:search" content="A Pomodoro-style focus timer widget meant to be embedded in a Notion page. Rectangular flip cards in Times New Roman count down minutes and seconds, with Focus, Short Break and Long Break modes and Start, Pause, Reset and Skip buttons. A gear button opens settings for the length of each mode and the card, number and background colours.">
+<style>
+:root{--bg:#ffffff;--card:#f6f1de;--num:#3a3933;--label:#75736a;--r:14px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--num);font-family:"Times New Roman",Times,serif;overflow:hidden;display:flex;align-items:center;justify-content:center}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#wrap{width:100%;padding:2.5vh 3vw;display:flex;flex-direction:column;align-items:center;gap:2.2vh}
+#modes{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+#modes button{font:700 clamp(13px,2.2vw,18px) "Times New Roman",Times,serif;color:var(--label);background:none;border:1px solid transparent;border-radius:999px;padding:6px 14px;cursor:pointer;min-height:36px}
+#modes button.on{background:var(--card);color:var(--num)}
+#row{display:flex;gap:2.2vw;justify-content:center;align-items:center;width:100%}
+.unit{display:flex;flex-direction:column;align-items:center;gap:.8vh;flex:0 1 var(--cw,300px)}
+.colon{font-weight:700;font-size:calc(var(--fs,80px)*.6);color:var(--label);padding-bottom:3vh}
+.card{position:relative;width:100%;aspect-ratio:1.45/1;perspective:600px;font-weight:700;font-size:var(--fs,80px);line-height:1}
+.h{position:absolute;left:0;right:0;height:50%;overflow:hidden;background:var(--card);backface-visibility:hidden}
+.h span{position:absolute;left:0;right:0;height:200%;display:flex;align-items:center;justify-content:center;font-variant-numeric:lining-nums}
+.t{top:0;border-radius:var(--r) var(--r) 0 0}.t span{top:0}
+.b{bottom:0;border-radius:0 0 var(--r) var(--r)}.b span{bottom:0}
+.t::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:rgba(0,0,0,.12)}
+.ft{transform-origin:50% 100%;z-index:2}
+.fb{transform-origin:50% 0;z-index:2;transform:rotateX(90deg)}
+.card.go .ft{animation:a1 .3s ease-in forwards}
+.card.go .fb{animation:a2 .3s .3s ease-out forwards}
+@keyframes a1{to{transform:rotateX(-90deg)}}
+@keyframes a2{from{transform:rotateX(90deg)}to{transform:rotateX(0)}}
+.lab{font-size:clamp(11px,1.8vw,16px);color:var(--label);font-weight:700;letter-spacing:.12em}
+#bar{width:min(92vw,640px);height:4px;border-radius:4px;background:var(--card);overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--label);transition:width .25s linear}
+#ctrl{display:flex;gap:10px;align-items:center}
+#ctrl button{font:700 clamp(14px,2.2vw,19px) "Times New Roman",Times,serif;border-radius:10px;cursor:pointer;min-height:44px;padding:0 18px;border:1px solid var(--card);background:none;color:var(--label)}
+#ctrl #go{background:var(--num);color:var(--bg);border-color:var(--num);min-width:120px;letter-spacing:.08em}
+#status{font-size:clamp(13px,2vw,17px);color:var(--label);font-style:italic;margin:0}
+button:focus-visible{outline:2px solid var(--label);outline-offset:2px}
+</style>
+<div id="wrap">
+  <div id="modes"></div>
+  <div id="row"></div>
+  <div id="bar"><i id="fill"></i></div>
+  <div id="ctrl">
+    <button id="reset">Reset</button>
+    <button id="go">START</button>
+    <button id="skip">Skip</button>
+  </div>
+  <p id="status"></p>
+</div>
+
+<style>
+#gear{position:fixed;top:8px;right:8px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(0,0,0,.07);color:var(--num);font-size:19px;cursor:pointer;opacity:.3;transition:opacity .2s}
+body:hover #gear,#gear:focus-visible{opacity:1}
+#panel{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:9}
+#panel.on{display:flex}
+#box{background:#fff;color:#222;border-radius:14px;padding:18px;width:min(420px,94vw);max-height:94vh;overflow:auto;display:grid;gap:12px;font:15px/1.4 "Times New Roman",Times,serif}
+#box h2{margin:0;font-size:20px}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#box label{display:grid;gap:4px}
+#box input[type=number],#box input[type=text]{font-size:16px;padding:7px;border:1px solid #ccc;border-radius:8px;width:100%}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cols label{display:flex!important;align-items:center;gap:8px}
+.cols input{width:44px;height:32px;border:1px solid #ccc;border-radius:6px;padding:0;background:none}
+.chk{display:flex!important;align-items:center;gap:8px}
+.chk input{width:20px;height:20px}
+#presets{display:flex;flex-wrap:wrap;gap:6px}
+#presets button{width:36px;height:36px;border-radius:8px;border:2px solid #ddd;cursor:pointer}
+.btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.btns button{font:15px "Times New Roman",serif;padding:9px 14px;border-radius:8px;border:1px solid #ccc;background:#f3f3f3;cursor:pointer}
+.btns .pri{background:#3a3933;color:#fff;border-color:#3a3933}
+</style>
+<button id="gear" aria-label="Settings">⚙</button>
+<div id="panel"><form id="box">
+  <h2>Settings</h2>
+  <div>Durations (minutes)</div>
+  <div class="nums">
+    <label>Focus<input type="number" id="fF" min="1" max="600"></label>
+    <label>Short break<input type="number" id="fS" min="1" max="120"></label>
+    <label>Long break<input type="number" id="fL" min="1" max="240"></label>
+  </div>
+  <label>Long break after every … focus sessions<input type="number" id="fN" min="1" max="12"></label>
+  <label class="chk"><input type="checkbox" id="fAuto"> Auto-start the next session</label>
+  <label class="chk"><input type="checkbox" id="fSound"> Play a chime when time is up</label>
+  <div>Colour presets</div>
+  <div id="presets"></div>
+  <div class="cols">
+    <label><input type="color" id="fBg"> Background</label>
+    <label><input type="color" id="fCard"> Cards</label>
+    <label><input type="color" id="fNum"> Numbers</label>
+    <label><input type="color" id="fLabel"> Labels</label>
+  </div>
+  <div class="btns">
+    <button type="button" id="def">Defaults</button>
+    <button type="button" id="cancel">Cancel</button>
+    <button type="submit" class="pri">Save</button>
+  </div>
+</form></div>
+
+<script>
+{
+const KEY='focus-timer-v1',SKEY='focus-timer-state-v1';
+const DEF={focus:25,short:5,long:15,every:4,auto:false,sound:true,bg:'#ffffff',card:'#f6f1de',num:'#3a3933',label:'#75736a'};
+const PRE=[
+ {bg:'#ffffff',card:'#f6f1de',num:'#3a3933',label:'#75736a'},
+ {bg:'#ffffff',card:'#fde2e4',num:'#7a2e3a',label:'#a35a66'},
+ {bg:'#ffffff',card:'#dcebf7',num:'#1f3d5c',label:'#5a7894'},
+ {bg:'#ffffff',card:'#e3efe0',num:'#2f4a2b',label:'#62785e'},
+ {bg:'#191919',card:'#2b2b2b',num:'#f2efe6',label:'#a8a49a'},
+ {bg:'#ffffff',card:'#1f1f1f',num:'#ffffff',label:'#555555'}
+];
+const MODES=[['focus','Focus'],['short','Short Break'],['long','Long Break']];
+const $=id=>document.getElementById(id);
+let cfg={...DEF};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)cfg={...cfg,...s}}catch(e){}
+const q=new URLSearchParams(location.search);
+const hx=v=>v&&/^[0-9a-f]{3,8}$/i.test(v)?'#'+v:null;
+for(const k of['focus','short','long','every'])if(+q.get(k)>0)cfg[k]=+q.get(k);
+for(const k of['bg','card','num','label'])if(hx(q.get(k)))cfg[k]=hx(q.get(k));
+
+// state: mode, running, end (ms timestamp when running), left (ms when paused), done (focus sessions completed)
+let st={mode:'focus',running:false,end:0,left:cfg.focus*60000,done:0};
+try{const s=JSON.parse(localStorage.getItem(SKEY)||'null');if(s)st={...st,...s}}catch(e){}
+const save=()=>{try{localStorage.setItem(SKEY,JSON.stringify(st))}catch(e){}};
+const total=()=>cfg[st.mode]*60000;
+const remain=()=>Math.max(0,st.running?st.end-Date.now():st.left);
+
+$('modes').innerHTML=MODES.map(([k,l])=>`<button data-m="${k}">${l}</button>`).join('');
+$('modes').addEventListener('click',e=>{const m=e.target.dataset.m;if(m)setMode(m)});
+
+const cards={};let last={},showH=null;
+function build(){
+  const h=total()>=3600000;
+  if(h===showH)return;showH=h;
+  const list=h?[['h','HOURS'],['m','MINUTES'],['s','SECONDS']]:[['m','MINUTES'],['s','SECONDS']];
+  $('row').innerHTML=list.map(([k,l])=>`<div class="unit"><div class="card" id="c${k}">
+    <div class="h t"><span></span></div><div class="h b"><span></span></div>
+    <div class="h t ft"><span></span></div><div class="h b fb"><span></span></div>
+  </div><div class="lab">${l}</div></div>`).join('<div class="colon">:</div>');
+  for(const k in cards)delete cards[k];
+  for(const [k] of list){const c=$('c'+k);cards[k]={c,sp:[...c.querySelectorAll('span')]}}
+  last={};fit();
+}
+function setv(k,v){
+  const o=cards[k];if(!o)return;
+  const old=last[k];if(old===v)return;
+  const [t,b,ft,fb]=o.sp;last[k]=v;
+  if(old===undefined){t.textContent=b.textContent=ft.textContent=fb.textContent=v;return}
+  t.textContent=v;fb.textContent=v;ft.textContent=old;b.textContent=old;
+  o.c.classList.remove('go');void o.c.offsetWidth;o.c.classList.add('go');
+  clearTimeout(o.tm);o.tm=setTimeout(()=>{b.textContent=v;ft.textContent=v;o.c.classList.remove('go')},620);
+}
+function fit(){
+  const n=showH?3:2;
+  const byW=(innerWidth*0.9-(n-1)*innerWidth*0.06)/n;
+  const byH=innerHeight*0.42*1.45;
+  const cw=Math.max(80,Math.min(320,byW,byH));
+  const r=document.documentElement.style;
+  r.setProperty('--cw',cw+'px');r.setProperty('--fs',cw*0.5+'px');
+}
+const pad=n=>String(n).padStart(2,'0');
+function render(){
+  const ms=remain();
+  const s=Math.ceil(ms/1000);
+  if(showH)setv('h',pad(Math.floor(s/3600)));
+  setv('m',pad(showH?Math.floor(s%3600/60):Math.floor(s/60)));
+  setv('s',pad(s%60));
+  $('fill').style.width=(100*(1-ms/total()))+'%';
+  $('go').textContent=st.running?'PAUSE':(ms<total()?'RESUME':'START');
+  for(const b of $('modes').children)b.classList.toggle('on',b.dataset.m===st.mode);
+  const n=cfg.every,cur=st.done%n+(st.mode==='focus'?1:0);
+  $('status').textContent=st.mode==='focus'
+    ?`Session ${Math.min(cur||n,n)} of ${n} · stay focused.`
+    :`Take a breath. ${st.done} focus session${st.done===1?'':'s'} done today.`;
+  document.title=(st.running?`${pad(Math.floor(s/60))}:${pad(s%60)} · `:'')+(st.mode==='focus'?'Focus':'Break');
+}
+function setMode(m,keepRun){
+  st.mode=m;st.left=total();st.running=false;
+  build();
+  if(keepRun)start();else{save();render()}
+}
+let ac=null;
+function chime(){
+  if(!cfg.sound||!ac)return;
+  try{
+    const t0=ac.currentTime;
+    [[880,0],[660,.35],[880,.7]].forEach(([f,d])=>{
+      const o=ac.createOscillator(),g=ac.createGain();
+      o.type='sine';o.frequency.value=f;o.connect(g);g.connect(ac.destination);
+      g.gain.setValueAtTime(0,t0+d);g.gain.linearRampToValueAtTime(.3,t0+d+.02);g.gain.exponentialRampToValueAtTime(.001,t0+d+.6);
+      o.start(t0+d);o.stop(t0+d+.65);
+    });
+  }catch(e){}
+}
+function start(){st.end=Date.now()+st.left;st.running=true;save();render()}
+function pause(){st.left=remain();st.running=false;save();render()}
+function next(){
+  if(st.mode==='focus'){st.done++;setMode(st.done%cfg.every===0?'long':'short',cfg.auto)}
+  else setMode('focus',cfg.auto);
+}
+$('go').addEventListener('click',()=>{
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+  if(st.running)pause();else{if(st.left<=0)st.left=total();start()}
+});
+$('reset').addEventListener('click',()=>{st.running=false;st.left=total();save();render()});
+$('skip').addEventListener('click',next);
+function tick(){
+  if(st.running&&st.end-Date.now()<=0){st.running=false;st.left=0;render();chime();setTimeout(next,600);return}
+  render();
+}
+
+function apply(){
+  const r=document.documentElement.style;
+  r.setProperty('--bg',cfg.bg);r.setProperty('--card',cfg.card);r.setProperty('--num',cfg.num);r.setProperty('--label',cfg.label);
+  showH=null;build();render();
+}
+function openP(){
+  $('fF').value=cfg.focus;$('fS').value=cfg.short;$('fL').value=cfg.long;$('fN').value=cfg.every;
+  $('fAuto').checked=cfg.auto;$('fSound').checked=cfg.sound;
+  $('fBg').value=cfg.bg;$('fCard').value=cfg.card;$('fNum').value=cfg.num;$('fLabel').value=cfg.label;
+  $('panel').classList.add('on');
+}
+$('presets').innerHTML=PRE.map((p,i)=>`<button type="button" data-i="${i}" aria-label="Preset ${i+1}" style="background:${p.card};color:${p.num};font:700 16px 'Times New Roman',serif">8</button>`).join('');
+$('presets').addEventListener('click',e=>{const i=e.target.dataset.i;if(i==null)return;const p=PRE[i];$('fBg').value=p.bg;$('fCard').value=p.card;$('fNum').value=p.num;$('fLabel').value=p.label});
+$('gear').addEventListener('click',openP);
+$('cancel').addEventListener('click',()=>$('panel').classList.remove('on'));
+$('panel').addEventListener('click',e=>{if(e.target.id==='panel')$('panel').classList.remove('on')});
+$('def').addEventListener('click',()=>{cfg={...DEF};openP()});
+$('box').addEventListener('submit',e=>{
+  e.preventDefault();
+  const num=(id,d)=>Math.max(1,Math.round(+$(id).value)||d);
+  const old={...cfg};
+  cfg={focus:num('fF',25),short:num('fS',5),long:num('fL',15),every:num('fN',4),auto:$('fAuto').checked,sound:$('fSound').checked,
+       bg:$('fBg').value,card:$('fCard').value,num:$('fNum').value,label:$('fLabel').value};
+  try{localStorage.setItem(KEY,JSON.stringify(cfg))}catch(e){}
+  if(old[st.mode]!==cfg[st.mode]){st.running=false;st.left=total();save()}
+  $('panel').classList.remove('on');apply();
+});
+addEventListener('resize',fit);
+addEventListener('keydown',e=>{if(e.code==='Space'&&!$('panel').classList.contains('on')&&e.target===document.body){e.preventDefault();$('go').click()}});
+apply();setInterval(tick,250);
+}
+</script>
+</body>
+</html>
